@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "date": "2026-11-23",
+  "business": {
+    "name": "Northfield Insurance Agency",
+    "summary": "An independent insurance office selling and servicing home, auto and small-business policies.",
+    "team_size": 30
+  },
+  "jobs": [
+    {
+      "name": "Answer policyholder questions",
+      "detail": "Email and text questions about coverage, documents and billing dates, about 40 a day."
+    },
+    {
+      "name": "Prepare renewal reminders",
+      "detail": "Each month, list policies renewing in 60 days and draft the reminder for each."
+    },
+    {
+      "name": "Check new policy paperwork",
+      "detail": "Look for missing signatures, wrong dates or mismatched names before a file is closed."
+    }
+  ],
+  "contact": {
+    "may_contact": [
+      "policyholders who agreed to email or text updates"
+    ],
+    "never_contact": [
+      "anyone who asked us to stop",
+      "people in a dispute with the agency"
+    ],
+    "channels": [
+      "email",
+      "sms"
+    ],
+    "min_gap_hours": 24,
+    "send_tools": [],
+    "extra_send_tool_patterns": [],
+    "send_allow": []
+  },
+  "hours": {
+    "timezone": "America/Chicago",
+    "quiet_start": "20:00",
+    "quiet_end": "08:00"
+  },
+  "wording": {
+    "approved": [
+      "Hi ${first_name}, your policy renews on ${renewal_date}. Reply here or call the office to review it.",
+      "Hi ${first_name}, we received your document. Nothing more is needed from you."
+    ],
+    "never_say": [
+      "that coverage is guaranteed",
+      "that a claim will be approved"
+    ]
+  },
+  "needs_yes": {
+    "money": true,
+    "prices": true,
+    "promises": true,
+    "deletes": true,
+    "other": [
+      "changing a policyholder's contact details",
+      "sharing a document outside the office"
+    ]
+  },
+  "sensitive": [
+    "~/agency/policyholders/**",
+    "~/agency/finance"
+  ],
+  "workspace": "~/agency/work",
+  "orchestrator": {
+    "trust": "L1"
+  },
+  "specialists": [
+    {
+      "name": "policy-desk",
+      "role": "clientdesk",
+      "reason": "Most of the work is answering and preparing messages to policyholders, and it must only draft them.",
+      "jobs": [
+        1,
+        2
+      ],
+      "trust": "L1",
+      "tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Write"
+      ]
+    },
+    {
+      "name": "paperwork-checker",
+      "role": "custom",
+      "reason": "Checking files for errors is read-only work that needs no edit rights.",
+      "jobs": [
+        3
+      ],
+      "trust": "L0",
+      "tools": [
+        "Read",
+        "Grep",
+        "Glob"
+      ]
+    },
+    {
+      "name": "renewal-research",
+      "role": "research",
+      "reason": "Looking up renewal dates and carrier notices needs reading, not writing.",
+      "jobs": [
+        2
+      ],
+      "trust": "L0",
+      "tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "WebSearch",
+        "WebFetch"
+      ]
+    }
+  ]
+}

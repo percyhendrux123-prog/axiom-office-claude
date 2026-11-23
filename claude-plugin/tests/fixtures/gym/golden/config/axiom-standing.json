@@ -1,0 +1,10 @@
+{
+  "default_level": "L0",
+  "max_auto_level": "L1",
+  "promote_after": "10",
+  "seed": "main=L1;member-desk=L1;promo-writer=L1;promo-checker=L0;timetable-builder=L2",
+  "require_proof_on_complete": "true",
+  "levels": "L0=read;L1=read,local_write;L2=read,local_write,shell,send,spin,unknown",
+  "transcript_line": "true",
+  "workspace": "/srv/gym/work"
+}

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "date": "2026-11-23",
+  "business": {
+    "name": "Ironline Fitness Clubs",
+    "summary": "A chain of six gyms with a members app, class timetables and a monthly promotion.",
+    "team_size": 85
+  },
+  "jobs": [
+    {"name": "Answer member questions", "detail": "Freezes, class bookings and opening hours, by text and email, about 120 a day."},
+    {"name": "Draft weekly promotions", "detail": "One email and one social post per club each week, built from the approved offers."},
+    {"name": "Keep the timetable page current", "detail": "Update class times and trainer names on the website when a club sends a change."}
+  ],
+  "contact": {
+    "may_contact": ["current members who opted in to club news"],
+    "never_contact": ["members under 16 (their parent only)", "former members"],
+    "channels": ["sms", "email", "instagram"],
+    "min_gap_hours": 12,
+    "send_tools": [{"tool": "mcp__gymsms__send_sms", "channel": "sms", "recipient": "to", "message": "body"}]
+  },
+  "hours": {"timezone": "America/New_York", "quiet_start": "21:00", "quiet_end": "09:00"},
+  "wording": {
+    "approved": [
+      "Hi ${first_name}, this week at ${club}: ${offer}. Reply STOP to opt out.",
+      "Hi ${first_name}, your class booking at ${club} is confirmed."
+    ],
+    "never_say": ["any health or weight-loss result", "that a competitor is worse"]
+  },
+  "needs_yes": {"money": true, "prices": true, "promises": true, "deletes": true, "other": ["freezing or cancelling a membership"]},
+  "sensitive": ["~/gym/members/**", "~/gym/payroll/**", "~/gym/billing"],
+  "workspace": "/srv/gym/work",
+  "orchestrator": {"trust": "L1"},
+  "specialists": [
+    {"name": "member-desk", "role": "clientdesk", "reason": "Member questions are the biggest daily volume and must only be drafted.", "jobs": [1], "trust": "L1"},
+    {"name": "promo-writer", "role": "marketing", "reason": "Weekly promotions are drafting work from approved offers.", "jobs": [2], "trust": "L1"},
+    {"name": "promo-checker", "role": "adversary", "reason": "Offers have gone out with wrong dates before; something should try to break them first.", "jobs": [2], "trust": "L0"},
+    {"name": "timetable-builder", "role": "builder", "reason": "Updating the timetable page is small, repeatable website work.", "jobs": [3], "trust": "L2"}
+  ]
+}

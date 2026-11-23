@@ -1,0 +1,13 @@
+{
+  "auto_open": "true",
+  "auto_open_at": "2",
+  "enforce_front_door": "true",
+  "block_direct_turns": "true",
+  "block_specialist_questions": "true",
+  "send_words": "send;post;publish;message;email;sms;instagram",
+  "send_tools": "PushNotification;SendUserFile;SendFeedback;Artifact;ShareOnboardingGuide;RemoteTrigger",
+  "bash_deny": "imsg;hermes send;curl:post;wget:post;osascript;sendmail;mail",
+  "peer_messages": "orchestrator_only",
+  "orchestrator_names": "team-lead;main;lead",
+  "protected_paths": "~/gym/members/**;~/gym/payroll/**;~/gym/billing"
+}

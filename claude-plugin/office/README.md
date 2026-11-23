@@ -56,6 +56,37 @@ Set them in `/plugin` (Installed, then the plugin), or from a shell: `echo '{"pr
 
 A bad value is reported in the transcript and replaced by the default, which enforces. An emptied list falls back to its default, so a blank box cannot open the door.
 
+## Discovery: write the rulebook and the configuration
+
+`/axiom-office:discovery [folder]` interviews the owner in plain language, one question at a time, and writes a dated rulebook plus the exact configuration for the Office and its rule plugins. It does not install anything and does not change any Claude Code setting. The owner reads `SETUP.md` and runs each command, so the whole change can be reviewed first.
+
+The nine questions, in order: the business and team size; the three recurring jobs to put agents on; who agents may contact and on which channels (and who never, and how often); quiet hours and time zone; approved wording and things never to say; what needs the owner's yes (money, prices, promises, deletes); which folders and files only the orchestrator may touch, and the one work folder; which specialists the jobs need, with a one-line reason each; the trust level each specialist starts at. It never asks for a password, card number or API key. If one is offered it says not to share it, and the renderer refuses an answers file that contains something shaped like one.
+
+It writes into the folder you name (default `./axiom-office-setup/`):
+
+| File | What it is |
+| :- | :- |
+| `RULEBOOK.md` | Every rule, dated, with the answer it came from, how strong it is (blocked by code, held for your yes, or instruction only), and the config entries that enforce it. A "Left open" section lists what the interview did not settle. |
+| `SETUP.md` | The `claude plugin marketplace add` and `install --config` commands for the Office, Gatekeeper, Standing, Tripwire and Run Receipts, the Gatekeeper policy step, and the undo. |
+| `config/axiom-office.json` | The Office settings, in the format `claude plugin configure --values-stdin` takes (one string per setting, lists separated by `;`). |
+| `config/axiom-standing.json` | Standing's settings: the starting level of the orchestrator and of each specialist (`seed`), the level map, the work folder. |
+| `config/gatekeeper/policy.json` | Gatekeeper's policy: permitted hours, approved wording, minimum gap, consent required. |
+| `.claude/agents/<name>.md` | One Claude Code subagent per chosen specialist, with a narrow `tools` list and a prompt that states the front-door rules. |
+| `CLAUDE-orchestrator.md` | The same rules for the orchestrator, to add to the project's `CLAUDE.md`. |
+| `answers.json` | The answers the files were made from. |
+
+The skill writes `answers.json` and runs `scripts/render_setup.py`, which turns it into the other files. The script is pure: standard library only, no network, no subprocess, and it writes only inside the folder it is given. It can be run by hand: `python3 claude-plugin/office/scripts/render_setup.py answers.json --out ./axiom-office-setup`. `--check <folder>` re-verifies that every rule in `RULEBOOK.md` has a source answer and points at a config entry or agent file that exists. The renderer runs that check itself and fails if it does not hold.
+
+Specialist roles are codereview, builder, clientdesk, adversary, marketing, research and custom. Each role has a fixed tool list (see `skills/discovery/answers-format.md`); clientdesk and marketing can draft but have no shell, and codereview and research are read-only. Trust levels start at L0, L1 or L2 and never L3; L3 is the owner's alone, set at the prompt.
+
+Things to know before relying on it:
+
+- Rules marked "Instruction only" are in the agents' prompts and nothing in code stops an agent from getting them wrong. The rulebook says which rules these are. Examples: never contact a particular kind of person, the never-say list, prices and promises (Gatekeeper holds off-wording messages, but nothing detects a price in free text).
+- An orchestrator that starts below L2 asks before each hand-off to a specialist, because Standing counts starting a helper as acting. The rulebook flags it. A run with nobody to ask refuses the hand-off.
+- A specialist's prompt names the protected paths so it knows what to stay away from. The paths are not secrets, but the contents never go in a prompt.
+- Gatekeeper uses each recipient's own time zone from the consent records. The renderer cannot know it; `SETUP.md` shows how to record it.
+- The renderer was checked against the two sibling plugins' README formats and a live install of them; it does not import their code. If those plugins change a format, the golden tests here will not notice.
+
 ## How it works
 
 Claude Code's mods API gives it what it needs, and the names below are the ones in the docs.
@@ -67,7 +98,7 @@ Claude Code's mods API gives it what it needs, and the names below are the ones 
 
 ## Privacy
 
-Everything the pane knows is held in memory for the session and is gone when it ends. Nothing is written to disk, sent over the network, or logged. No tool arguments, prompts or message text are kept: the pane holds agent names, states, counts and times; recognising the team's own messages uses a short fingerprint, not the text. The transcript line for a refusal names the tool and the kind of refusal, never the arguments. A refusal sent back to the model does not repeat what the call carried. The plugin has no network, file-write, process or MCP calls (the tests check this).
+Everything the pane knows is held in memory for the session and is gone when it ends. Nothing is written to disk, sent over the network, or logged. (The discovery skill is separate: it writes files, but only into the folder the owner names, and only when the owner runs it.) No tool arguments, prompts or message text are kept: the pane holds agent names, states, counts and times; recognising the team's own messages uses a short fingerprint, not the text. The transcript line for a refusal names the tool and the kind of refusal, never the arguments. A refusal sent back to the model does not repeat what the call carried. The mod has no network, file-write, process or MCP calls (the tests check this). The discovery script has no network or process calls either, and writes only inside its output folder (also tested).
 
 ## Known gaps
 
@@ -91,6 +122,7 @@ Stated from the tests and from the live checks, not from the docs alone.
 ```sh
 node --test claude-plugin/tests/*.test.mjs   # 119 tests: shell reader, rules, settings, model, drawing, hooks
 sh claude-plugin/tests/run_kit_tests.sh      # 8 tests through Claude Code's own kit (real engine, three surfaces)
+python3 -m unittest discover -s claude-plugin/tests -p 'test_*.py'   # 41 tests: discovery renderer, skill text, two fake owners with golden files
 claude plugin validate --strict claude-plugin/office
 claude plugin validate --strict .
 ```
