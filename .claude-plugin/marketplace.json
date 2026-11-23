@@ -1,0 +1,16 @@
+{
+  "name": "deploy-axiom-office",
+  "owner": {
+    "name": "Deploy Axiom"
+  },
+  "metadata": {
+    "description": "Axiom Office for Claude Code, from Deploy Axiom."
+  },
+  "plugins": [
+    {
+      "name": "axiom-office",
+      "source": "./claude-plugin/office",
+      "description": "A pane that shows the orchestrator and every subagent or teammate, plus one front door: you talk only to the orchestrator, and specialists cannot send outside or read protected data."
+    }
+  ]
+}

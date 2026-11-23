@@ -1,0 +1,102 @@
+# Axiom Office for Claude Code
+
+A pane that shows every agent in a Claude Code session, and a front door that keeps the owner talking to one of them.
+
+Claude Code can run a lead with subagents or agent-team teammates. They work in parallel, each in its own context, and by default you can type straight into any teammate and a teammate can send things out. Axiom Office adds two things, as one mod:
+
+**A. The Office pane (display only).** A pane beside the transcript lists the orchestrator (your main session) and every subagent or teammate: name and type, state (working, waiting, done, failed), a current-task line, elapsed time, context use, and a brass mark when a permission prompt or question is waiting on you. It has no buttons and takes no actions.
+
+**B. One front door (rules as code).**
+1. You talk only to the orchestrator. A message typed into a teammate's or subagent's view is not delivered; the agent answers with `Axiom Office: talk to the orchestrator; it routes the work.`
+2. Specialists cannot send outside. A subagent or teammate is refused send-like tools, and shell lines that send. Only the orchestrator can, and its sends still go through Claude Code's normal permission prompt.
+3. A data tier you list in config is for the orchestrator only. A specialist's read, write or shell command that names a protected path is refused.
+
+The front door only ever refuses. It never returns `allow` and never widens a permission. The front-door checks fail closed for specialists. The pane fails open: if it breaks, Claude Code draws nothing in its place and carries on.
+
+Status: 0.1.0, built against Claude Code 2.1.330. Not in Anthropic's directory (the directory refuses plugins with mods from organizations that are not verified), so it installs from GitHub.
+
+## Install
+
+```sh
+claude plugin marketplace add percyhendrux123-prog/axiom-office-claude
+claude plugin install axiom-office@deploy-axiom-office
+```
+
+The repository name above is a placeholder until the repo is published. From a local clone, use the clone's path in place of the GitHub name. Run `/reload-plugins` in an open session, or start a new one.
+
+To try it for one session without installing: `claude --plugin-dir ./claude-plugin/office`.
+
+Agent teams are an experimental Claude Code feature (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`). The pane and the rules work for plain subagents too.
+
+## Use
+
+- The pane opens by itself when two or more agents are active (the orchestrator counts as one, so the orchestrator plus one working specialist is two).
+- `/office` shows or hides the pane. `/office status` prints the same information as text, which is also what you get where nothing can draw (`claude -p`).
+- A pane that a mod opens without being asked only appears in a terminal at least 144 columns wide (110 once you have opened it yourself). In a narrower one you get a short toast, `Axiom Office: 3 agents are active. Type /office to open the pane.`, and `/office` opens it at any width.
+- If you close the pane, it does not reopen by itself this session.
+
+## Settings
+
+Set them in `/plugin` (Installed, then the plugin), or from a shell: `echo '{"protected_paths":"~/clients/**"}' | claude plugin configure axiom-office@deploy-axiom-office --values-stdin` (lists are entries separated by `;`). Every setting has a default.
+
+| Setting | Default | What it does |
+| :- | :- | :- |
+| `auto_open` | true | Open the pane by itself. |
+| `auto_open_at` | 2 | Active agents before it opens, counting the orchestrator. |
+| `enforce_front_door` | true | Off drops every rule below and keeps the pane. |
+| `block_direct_turns` | true | Hold messages you type straight to a specialist. |
+| `block_specialist_questions` | true | Refuse `AskUserQuestion` from a specialist. |
+| `send_words` | send, post, publish, message, email, sms | A specialist's MCP tool whose name has one of these words is refused. Whole words and plurals; `post` does not catch `postgres`. The server name is not judged. |
+| `send_tools` | PushNotification, SendUserFile, SendFeedback, Artifact, ShareOnboardingGuide, RemoteTrigger | Built-in tools that push, upload or publish outside the session. `*` patterns allowed. |
+| `send_allow` | none | Send-like tools specialists may use anyway, such as `mcp__crm__post_note`. Wins over the two lists above. |
+| `bash_deny` | imsg; hermes send; curl:post; wget:post | Shell rules. A program (`imsg`), a program and subcommand (`hermes send`), or `program:post`, which refuses only a line that sends data (`-X POST`, `-d`, `--json`, `-F`, `-T`, `--post-data` and the like). Sees through `bash -c`, `sudo`, `env`, `xargs`, `$( )`. |
+| `protected_paths` | none | The data tier: absolute paths, `~` paths, or `*` and `**` patterns. Matched case-insensitively, with `..` folded and symlinks followed. Empty protects nothing. |
+| `peer_messages` | allow | `orchestrator_only` also refuses a specialist's `SendMessage` unless it goes to the orchestrator. |
+| `orchestrator_names` | team-lead, main, lead | Names that mean the orchestrator for `orchestrator_only`. |
+
+A bad value is reported in the transcript and replaced by the default, which enforces. An emptied list falls back to its default, so a blank box cannot open the door.
+
+## How it works
+
+Claude Code's mods API gives it what it needs, and the names below are the ones in the docs.
+
+- Pane: `$.agent.list()` (status, label, `tokenCount`, `contextWindowSize`, `startTime` for each agent), `$.session.usage()` (the orchestrator's context), `$.ui.open` / `ui.render` on the `Pane` site, drawn with `Box` and `Text` only.
+- Waiting on you: a `tool.check` whose decision is `ask`, until the surrounding `tool.call` returns; and `AskUserQuestion`.
+- Rule 2 and 3: `tool.call` (the refusal carries a note the model can act on) and `tool.check` (the same decision again, deny only). A call is a specialist's when it carries an `agentId`.
+- Rule 1: `session.append` replaces the text of a row the owner typed into a specialist's conversation before it is stored, and `turn.step` answers that agent's next turn with the note instead of calling the model. The row is told apart from the lead's hand-off by its text: team messages arrive wrapped as `<teammate-message ...>`, and prompts and `SendMessage` bodies that the team's own tools carried are recognised by fingerprint.
+
+## Privacy
+
+Everything the pane knows is held in memory for the session and is gone when it ends. Nothing is written to disk, sent over the network, or logged. No tool arguments, prompts or message text are kept: the pane holds agent names, states, counts and times; recognising the team's own messages uses a short fingerprint, not the text. The transcript line for a refusal names the tool and the kind of refusal, never the arguments. A refusal sent back to the model does not repeat what the call carried. The plugin has no network, file-write, process or MCP calls (the tests check this).
+
+## Known gaps
+
+Stated from the tests and from the live checks, not from the docs alone.
+
+- **Split-pane teammates are not covered.** In tmux or iTerm2 split-pane mode a teammate is its own Claude Code process. This mod loads there too, but nothing in that process says "I am a specialist", so the front door does not apply and the pane lists such a teammate without its context or request details. Not run live. Use in-process teammates (the default) or subagents if you rely on the rules.
+- **Desktop and VS Code are not proven live.** The pane uses only `Box` and `Text`, and the test kit mounts it on the terminal, Desktop and VS Code surfaces and checks the tree. It was run in a real terminal session only. The Desktop app and VS Code were not opened.
+- **The pane opens by itself only in wide terminals.** See Use. This is Claude Code's rule for panes a mod opens unasked, and it is the reason for the toast and `/office`.
+- **Your typed words still show in the teammate's view.** What you type is echoed by the interface as you typed it. The stored row and the model see the held notice instead, and the agent replies with the note. A message typed while the agent is mid-turn is replaced inside that turn; the turn itself carries on.
+- **The direct-turn check works from text.** A row you type into a specialist has the same origin (`coordinator`) as the lead's hand-off, so the mod holds a user row that is not a team message and not a prompt or `SendMessage` body its own hooks saw. If another mod rewrites an Agent prompt after Office has seen it, that hand-off would be held (it fails closed). Messages from Remote Control into a specialist's view are held the same way; that route was not tried live.
+- **The waiting-on-you marker covers Claude Code's own permission prompts and `AskUserQuestion`.** It does not see a dialog another mod raises with `$.ui.ask`, and plan-approval waits show only as the agent's own `waiting` state. How it behaves in auto mode was not checked.
+- **The shell reader is not a sandbox.** It cannot follow a variable, a script, or code in another language (`python -c "requests.post(...)"`, `node -e fetch(...)`). For a hard guarantee, take Bash away from specialists in their agent definition and give them the tools they need.
+- **The data tier is matched by path.** Symlinks are followed for the first dozen paths a call names, so a link to a protected path is caught; a protected folder that is itself a symlink, a hard link, or a path that does not exist yet is not. An MCP tool that reads by id rather than by path cannot be fenced.
+- **Peer messages are open by default.** Teammates can still message each other and the lead. Set `peer_messages` to `orchestrator_only` to close that.
+- **It guards specialists, not the orchestrator.** The orchestrator's own sends still go through Claude Code's permission prompt, which is the only check on them. A compromised orchestrator is outside what this mod can stop.
+- **Organization settings can switch it off.** `disableAllHooks`, `--safe-mode`, or an organization that allows only its own mods will stop it. It shows as nothing rather than as an error.
+- **Elapsed time keeps counting for an idle teammate**, from the start of its latest run.
+
+## Tests
+
+```sh
+node --test claude-plugin/tests/*.test.mjs   # 119 tests: shell reader, rules, settings, model, drawing, hooks
+sh claude-plugin/tests/run_kit_tests.sh      # 8 tests through Claude Code's own kit (real engine, three surfaces)
+claude plugin validate --strict claude-plugin/office
+claude plugin validate --strict .
+```
+
+The tests live outside the plugin folder so they do not ship. `run_kit_tests.sh` copies the plugin to a scratch folder to run the kit, which only finds tests inside a plugin.
+
+## License
+
+MIT. Deploy Axiom, https://deployaxiom.com.

@@ -1,0 +1,105 @@
+{
+  "name": "axiom-office",
+  "displayName": "Axiom Office",
+  "version": "0.1.0",
+  "description": "A pane that shows the orchestrator and every subagent or teammate (state, task, time, context, and when you are wanted), plus one front door: you talk only to the orchestrator, and specialists cannot send outside or read protected data.",
+  "author": {
+    "name": "Deploy Axiom"
+  },
+  "homepage": "https://deployaxiom.com",
+  "repository": "https://github.com/percyhendrux123-prog/axiom-office-claude",
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "teams",
+    "subagents",
+    "orchestrator",
+    "mods",
+    "pane",
+    "guardrails"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "userConfig": {
+    "auto_open": {
+      "type": "boolean",
+      "title": "Open the pane by itself",
+      "description": "Open the Office pane when enough agents are active. A pane opened this way shows only in a terminal at least 144 columns wide (110 after you have opened it once). /office always opens it.",
+      "default": true
+    },
+    "auto_open_at": {
+      "type": "number",
+      "title": "Agents active before it opens",
+      "description": "Counts the orchestrator, so 2 means the orchestrator plus one working specialist.",
+      "default": 2,
+      "min": 2,
+      "max": 50
+    },
+    "enforce_front_door": {
+      "type": "boolean",
+      "title": "Enforce the front door",
+      "description": "Turn off to keep the pane and drop every rule below.",
+      "default": true
+    },
+    "block_direct_turns": {
+      "type": "boolean",
+      "title": "Hold messages typed straight to a specialist",
+      "description": "A message you type into a teammate's or subagent's view is not delivered; you see a note to talk to the orchestrator.",
+      "default": true
+    },
+    "block_specialist_questions": {
+      "type": "boolean",
+      "title": "Specialists cannot question you",
+      "description": "Refuse AskUserQuestion from a specialist, so questions go through the orchestrator.",
+      "default": true
+    },
+    "send_words": {
+      "type": "string",
+      "title": "Send-like words in MCP tool names",
+      "description": "A specialist's MCP tool whose name has one of these words (send_message, publishPost, emailUser) is refused. Words match whole words and their plurals.",
+      "multiple": true,
+      "default": ["send", "post", "publish", "message", "email", "sms"]
+    },
+    "send_tools": {
+      "type": "string",
+      "title": "Built-in tools specialists may not use",
+      "description": "Names or * patterns. Default: tools that push, upload or publish outside the session.",
+      "multiple": true,
+      "default": ["PushNotification", "SendUserFile", "SendFeedback", "Artifact", "ShareOnboardingGuide", "RemoteTrigger"]
+    },
+    "send_allow": {
+      "type": "string",
+      "title": "Send-like tools specialists may use anyway",
+      "description": "Names or * patterns, such as mcp__crm__post_note. Takes priority over the two lists above.",
+      "multiple": true,
+      "default": []
+    },
+    "bash_deny": {
+      "type": "string",
+      "title": "Shell commands specialists may not run",
+      "description": "A program (imsg), a program and subcommand (hermes send), or program:post for curl:post and wget:post, which refuse only a line that sends data.",
+      "multiple": true,
+      "default": ["imsg", "hermes send", "curl:post", "wget:post"]
+    },
+    "protected_paths": {
+      "type": "string",
+      "title": "Data tier: paths only the orchestrator may touch",
+      "description": "Absolute paths, ~ paths or * and ** patterns. A specialist's read, write or shell command that names one is refused. Empty protects nothing.",
+      "multiple": true,
+      "default": []
+    },
+    "peer_messages": {
+      "type": "string",
+      "title": "Messages between specialists",
+      "description": "allow keeps teammates talking to each other. orchestrator_only refuses a specialist's SendMessage unless it goes to the orchestrator.",
+      "options": ["allow", "orchestrator_only"],
+      "default": "allow"
+    },
+    "orchestrator_names": {
+      "type": "string",
+      "title": "Names that mean the orchestrator",
+      "description": "Used by orchestrator_only.",
+      "multiple": true,
+      "default": ["team-lead", "main", "lead"]
+    }
+  }
+}
