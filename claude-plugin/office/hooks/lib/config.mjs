@@ -53,7 +53,7 @@ export function parseOptions(options = {}) {
     sendAllow: extra('send_allow'),
     bashDeny: list('bash_deny', BASH_DENY),
     protectedPaths: extra('protected_paths'),
-    peerMessages: 'allow',
+    peerMessages: 'orchestrator_only',
     orchestratorNames: list('orchestrator_names', ORCHESTRATOR_NAMES).map((n) => n.toLowerCase()),
     routedPrefixes: extra('routed_prefixes'),
     problems,
@@ -65,7 +65,7 @@ export function parseOptions(options = {}) {
   }
   if (o.peer_messages !== undefined && o.peer_messages !== null && o.peer_messages !== '') {
     if (o.peer_messages === 'allow' || o.peer_messages === 'orchestrator_only') s.peerMessages = o.peer_messages
-    else problems.push('peer_messages must be allow or orchestrator_only; using allow.')
+    else problems.push('peer_messages must be allow or orchestrator_only; using orchestrator_only.')
   }
   return s
 }

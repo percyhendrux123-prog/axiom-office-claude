@@ -28,7 +28,7 @@ test('defaults enforce, and are the documented lists', () => {
   assert.deepEqual(s.sendWords, ['send', 'post', 'publish', 'message', 'email', 'sms'])
   assert.deepEqual(s.bashDeny, ['imsg', 'hermes send', 'curl:post', 'wget:post'])
   assert.deepEqual(s.protectedPaths, [])
-  assert.equal(s.peerMessages, 'allow')
+  assert.equal(s.peerMessages, 'orchestrator_only')
   assert.equal(s.autoOpenAt, 2)
   assert.deepEqual(s.problems, [])
 })
@@ -46,7 +46,7 @@ test('a bad value is reported and falls back to the enforcing default', () => {
   assert.equal(s.enforce, true)
   assert.equal(s.blockDirectTurns, true)
   assert.equal(s.autoOpenAt, 2)
-  assert.equal(s.peerMessages, 'allow')
+  assert.equal(s.peerMessages, 'orchestrator_only')
   assert.equal(s.problems.length, 4)
 })
 
@@ -268,8 +268,10 @@ test('specialists cannot question the owner; the switch turns it off', async () 
   assert.equal(await door({ tool: 'AskUserQuestion', input: {} }), null)
 })
 
-test('peer messages are open by default and can be limited to the orchestrator', async () => {
-  assert.equal(await door({ tool: 'SendMessage', input: { to: 'beta' }, agentId: 'a1' }), null)
+test('peer messages go only to the orchestrator by default, and allow reopens them', async () => {
+  assert.equal((await door({ tool: 'SendMessage', input: { to: 'beta' }, agentId: 'a1' })).kind, 'peer')
+  assert.equal(await door({ tool: 'SendMessage', input: { to: 'team-lead' }, agentId: 'a1' }), null)
+  assert.equal(await door({ tool: 'SendMessage', input: { to: 'beta' }, agentId: 'a1', settings: S({ peer_messages: 'allow' }) }), null)
   const s = S({ peer_messages: 'orchestrator_only' })
   assert.equal((await door({ tool: 'SendMessage', input: { to: 'beta' }, agentId: 'a1', settings: s })).kind, 'peer')
   assert.equal((await door({ tool: 'SendMessage', input: { to: '*' }, agentId: 'a1', settings: s })).kind, 'peer')

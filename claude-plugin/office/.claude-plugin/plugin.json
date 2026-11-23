@@ -92,7 +92,7 @@
       "title": "Messages between specialists",
       "description": "allow keeps teammates talking to each other. orchestrator_only refuses a specialist's SendMessage unless it goes to the orchestrator.",
       "options": ["allow", "orchestrator_only"],
-      "default": "allow"
+      "default": "orchestrator_only"
     },
     "orchestrator_names": {
       "type": "string",

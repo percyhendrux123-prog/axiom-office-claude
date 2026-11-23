@@ -51,7 +51,7 @@ Set them in `/plugin` (Installed, then the plugin), or from a shell: `echo '{"pr
 | `send_allow` | none | Send-like tools specialists may use anyway, such as `mcp__crm__post_note`. Wins over the two lists above. |
 | `bash_deny` | imsg; hermes send; curl:post; wget:post | Shell rules. A program (`imsg`), a program and subcommand (`hermes send`), or `program:post`, which refuses only a line that sends data (`-X POST`, `-d`, `--json`, `-F`, `-T`, `--post-data` and the like). Sees through `bash -c`, `sudo`, `env`, `xargs`, `$( )`. |
 | `protected_paths` | none | The data tier: absolute paths, `~` paths, or `*` and `**` patterns. Matched case-insensitively, with `..` folded and symlinks followed. Empty protects nothing. |
-| `peer_messages` | allow | `orchestrator_only` also refuses a specialist's `SendMessage` unless it goes to the orchestrator. |
+| `peer_messages` | orchestrator_only | Refuses a specialist's `SendMessage` unless it goes to the orchestrator. `allow` lets teammates message each other. |
 | `orchestrator_names` | team-lead, main, lead | Names that mean the orchestrator for `orchestrator_only`. |
 
 A bad value is reported in the transcript and replaced by the default, which enforces. An emptied list falls back to its default, so a blank box cannot open the door.
@@ -81,7 +81,7 @@ Stated from the tests and from the live checks, not from the docs alone.
 - **The waiting-on-you marker covers Claude Code's own permission prompts and `AskUserQuestion`.** It does not see a dialog another mod raises with `$.ui.ask`, and plan-approval waits show only as the agent's own `waiting` state. How it behaves in auto mode was not checked.
 - **The shell reader is not a sandbox.** It cannot follow a variable, a script, or code in another language (`python -c "requests.post(...)"`, `node -e fetch(...)`). For a hard guarantee, take Bash away from specialists in their agent definition and give them the tools they need.
 - **The data tier is matched by path.** Symlinks are followed for the first dozen paths a call names, so a link to a protected path is caught; a protected folder that is itself a symlink, a hard link, or a path that does not exist yet is not. An MCP tool that reads by id rather than by path cannot be fenced.
-- **Peer messages are open by default.** Teammates can still message each other and the lead. Set `peer_messages` to `orchestrator_only` to close that.
+- **Peer messages are closed by default** (`orchestrator_only`): a specialist may message only the orchestrator. Set `peer_messages` to `allow` to let teammates talk to each other.
 - **It guards specialists, not the orchestrator.** The orchestrator's own sends still go through Claude Code's permission prompt, which is the only check on them. A compromised orchestrator is outside what this mod can stop.
 - **Organization settings can switch it off.** `disableAllHooks`, `--safe-mode`, or an organization that allows only its own mods will stop it. It shows as nothing rather than as an error.
 - **Elapsed time keeps counting for an idle teammate**, from the start of its latest run.
