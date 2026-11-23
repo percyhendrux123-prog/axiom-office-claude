@@ -24,8 +24,6 @@ claude plugin install axiom-office@deploy-axiom-office --scope user \
   --config 'protected_paths=~/agency/policyholders/**;~/agency/finance'
 ```
 
-The Office repository name above is a placeholder until the repo is published; replace it with a local path if you have one.
-
 ## 2. Install the rule plugins
 
 Gatekeeper (checks every outside message against your rules):

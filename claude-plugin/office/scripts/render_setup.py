@@ -772,8 +772,6 @@ You need Claude Code 2.1.287 or later (plugins with mods) and `python3` on your 
 {add_install('office', office)}
 ```
 
-{"The Office repository name above is a placeholder until the repo is published; replace it with a local path if you have one." if "axiom-office-claude" in src("office") else ""}
-
 ## 2. Install the rule plugins
 
 Gatekeeper (checks every outside message against your rules):
