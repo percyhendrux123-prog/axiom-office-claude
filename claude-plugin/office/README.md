@@ -22,7 +22,7 @@ claude plugin marketplace add percyhendrux123-prog/axiom-office-claude
 claude plugin install axiom-office@deploy-axiom-office
 ```
 
-The repository name above is a placeholder until the repo is published. From a local clone, use the clone's path in place of the GitHub name. Run `/reload-plugins` in an open session, or start a new one.
+To install from a local clone instead, use the clone's path in place of the GitHub name. Run `/reload-plugins` in an open session, or start a new one.
 
 To try it for one session without installing: `claude --plugin-dir ./claude-plugin/office`.
 
