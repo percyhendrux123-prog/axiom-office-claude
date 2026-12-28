@@ -8,12 +8,12 @@ Claude Code can run a lead with subagents or agent-team teammates. They work in 
 
 **B. One front door (rules as code).**
 1. You talk only to the orchestrator. A message typed into a teammate's or subagent's view is not delivered; the agent answers with `Axiom Office: talk to the orchestrator; it routes the work.`
-2. Specialists cannot send outside. A subagent or teammate is refused send-like tools, and shell lines that send. Only the orchestrator can, and its sends still go through Claude Code's normal permission prompt.
+2. Specialists are refused sends. A subagent or teammate is refused send-like tools, and shell lines that match the shell rules (`bash_deny`). The orchestrator is not, and its sends still go through Claude Code's normal permission prompt.
 3. A data tier you list in config is for the orchestrator only. A specialist's read, write or shell command that names a protected path is refused.
 
 The front door only ever refuses. It never returns `allow` and never widens a permission. The front-door checks fail closed for specialists. The pane fails open: if it breaks, Claude Code draws nothing in its place and carries on.
 
-Status: 0.1.0, built against Claude Code 2.1.330. Not in Anthropic's directory (the directory refuses plugins with mods from organizations that are not verified), so it installs from GitHub.
+Status: 0.1.1, built against Claude Code 2.1.330. Not in Anthropic's directory (the directory refuses plugins with mods from organizations that are not verified), so it installs from GitHub.
 
 ## Install
 
@@ -46,11 +46,11 @@ Set them in `/plugin` (Installed, then the plugin), or from a shell: `echo '{"pr
 | `enforce_front_door` | true | Off drops every rule below and keeps the pane. |
 | `block_direct_turns` | true | Hold messages you type straight to a specialist. |
 | `block_specialist_questions` | true | Refuse `AskUserQuestion` from a specialist. |
-| `send_words` | send, post, publish, message, email, sms | A specialist's MCP tool whose name has one of these words is refused. Whole words and plurals; `post` does not catch `postgres`. The server name is not judged. |
-| `send_tools` | PushNotification, SendUserFile, SendFeedback, Artifact, ShareOnboardingGuide, RemoteTrigger | Built-in tools that push, upload or publish outside the session. `*` patterns allowed. |
+| `send_words` | send, post, publish, message, email, sms, reply, dm, tweet | A specialist's MCP tool whose name has one of these words is refused. Whole words and plurals; `post` does not catch `postgres`. The server name is not judged. |
+| `send_tools` | PushNotification, SendUserFile, SendFeedback, Artifact, ShareOnboardingGuide, RemoteTrigger, CronCreate, ScheduleWakeup | Built-in tools that push, upload or publish outside the session, or schedule work for later. `*` patterns allowed. |
 | `send_allow` | none | Send-like tools specialists may use anyway, such as `mcp__crm__post_note`. Wins over the two lists above. |
-| `bash_deny` | imsg; hermes send; curl:post; wget:post | Shell rules. A program (`imsg`), a program and subcommand (`hermes send`), or `program:post`, which refuses only a line that sends data (`-X POST`, `-d`, `--json`, `-F`, `-T`, `--post-data` and the like). Sees through `bash -c`, `sudo`, `env`, `xargs`, `$( )`. |
-| `protected_paths` | none | The data tier: absolute paths, `~` paths, or `*` and `**` patterns. Matched case-insensitively, with `..` folded and symlinks followed. Empty protects nothing. |
+| `bash_deny` | imsg; hermes send; curl:post; wget:post; mail; sendmail; mutt; msmtp | Shell rules (Bash, PowerShell and Monitor). A program (`imsg`), a program and subcommand (`hermes send`), or `program:post`, which refuses only a line that sends data (`-X POST`, `-d`, `--json`, `-F`, `-T`, `--post-data` and the like). Sees through `bash -c`, `sudo`, `env`, `xargs`, `$( )`, `if`/`for` blocks and `find -exec`. |
+| `protected_paths` | none | The data tier: absolute paths, `~` paths, or `*` and `**` patterns. Matched case-insensitively, with `..` folded and symlinks followed. In shell lines, `cd` and wildcards that could reach a plainly named path count too. An entry that cannot be resolved refuses every specialist file and shell call. Empty protects nothing. |
 | `peer_messages` | orchestrator_only | Refuses a specialist's `SendMessage` unless it goes to the orchestrator. `allow` lets teammates message each other. |
 | `orchestrator_names` | team-lead, main, lead | Names that mean the orchestrator for `orchestrator_only`. |
 
@@ -100,7 +100,7 @@ Claude Code's mods API gives it what it needs, and the names below are the ones 
 
 Everything the pane knows is held in memory for the session and is gone when it ends. Nothing is written to disk, sent over the network, or logged. (The discovery skill is separate: it writes files, but only into the folder the owner names, and only when the owner runs it.) No tool arguments, prompts or message text are kept: the pane holds agent names, states, counts and times; recognising the team's own messages uses a short fingerprint, not the text. The transcript line for a refusal names the tool and the kind of refusal, never the arguments. A refusal sent back to the model does not repeat what the call carried. The mod has no network, file-write, process or MCP calls (the tests check this). The discovery script has no network or process calls either, and writes only inside its output folder (also tested).
 
-## Known gaps
+## Known limits
 
 Stated from the tests and from the live checks, not from the docs alone.
 
@@ -110,19 +110,25 @@ Stated from the tests and from the live checks, not from the docs alone.
 - **Your typed words still show in the teammate's view.** What you type is echoed by the interface as you typed it. The stored row and the model see the held notice instead, and the agent replies with the note. A message typed while the agent is mid-turn is replaced inside that turn; the turn itself carries on.
 - **The direct-turn check works from text.** A row you type into a specialist has the same origin (`coordinator`) as the lead's hand-off, so the mod holds a user row that is not a team message and not a prompt or `SendMessage` body its own hooks saw. If another mod rewrites an Agent prompt after Office has seen it, that hand-off would be held (it fails closed). Messages from Remote Control into a specialist's view are held the same way; that route was not tried live.
 - **The waiting-on-you marker covers Claude Code's own permission prompts and `AskUserQuestion`.** It does not see a dialog another mod raises with `$.ui.ask`, and plan-approval waits show only as the agent's own `waiting` state. How it behaves in auto mode was not checked.
-- **The shell reader is not a sandbox.** It cannot follow a variable, a script, or code in another language (`python -c "requests.post(...)"`, `node -e fetch(...)`). For a hard guarantee, take Bash away from specialists in their agent definition and give them the tools they need.
-- **The data tier is matched by path.** Symlinks are followed for the first dozen paths a call names, so a link to a protected path is caught; a protected folder that is itself a symlink, a hard link, or a path that does not exist yet is not. An MCP tool that reads by id rather than by path cannot be fenced.
-- **Peer messages are closed by default** (`orchestrator_only`): a specialist may message only the orchestrator. Set `peer_messages` to `allow` to let teammates talk to each other.
+- **The shell reader is not a sandbox.** It cannot follow a variable, an alias, a script, or code in another language (`python -c "requests.post(...)"`, `node -e fetch(...)`), and it reads PowerShell as if it were Bash. For a hard guarantee, take Bash away from specialists in their agent definition and give them the tools they need.
+- **Not every way out is a send rule.** A specialist with shell or web tools can carry data out in a web address (`WebFetch`, `WebSearch`, `curl` without a body) or with `ssh`, `scp`, `rsync`, `git push`, `gh`, `npm publish`, `osascript` or `nc`. Add the ones you care about to `bash_deny`, or leave those tools off the specialist.
+- **Send tools are matched by name.** An MCP tool that sends under a name without one of the `send_words` (for example `forward`, `notify`, `comment`, `upload`, `create_issue`) is not refused; add the word. A read tool named with one (`get_dm`) is refused; add it to `send_allow`.
+- **It does not protect its own settings.** A specialist that may write files can edit Claude Code settings or hook files, subject to Claude Code's own prompts. Listing your settings folder in `protected_paths` closes the plain route.
+- **Some shell lines are refused that did no harm**, when `protected_paths` is set: one naming more than 1,000 different words that could be paths (a long here-document), or a search with no folder named run above a protected folder.
+- **A check that hangs was not tested.** A check that throws refuses the specialist's call; what Claude Code does when a mod's check never returns has not been tried.
+- **The data tier is matched by path.** A link to a protected path is followed. A protected folder that is itself a symlink, a hard link, or a link that does not exist yet is not caught. Relative entries are read from each specialist's working folder, so use absolute or `~` paths. Wildcards are checked against plainly named entries, not against entries that contain `*`, and a search with options that take values (`rg -g '*.js' word`) is not treated as searching the working folder. An MCP tool that reads by id rather than by path cannot be fenced.
+- **Peer messages are closed by default** (`orchestrator_only`): a specialist may message only the orchestrator. Set `peer_messages` to `allow` to let teammates talk to each other; that also lets them message other sessions Claude Code can reach.
 - **It guards specialists, not the orchestrator.** The orchestrator's own sends still go through Claude Code's permission prompt, which is the only check on them. A compromised orchestrator is outside what this mod can stop.
 - **Organization settings can switch it off.** `disableAllHooks`, `--safe-mode`, or an organization that allows only its own mods will stop it. It shows as nothing rather than as an error.
+- **Discovery is instructions to the model.** The renderer script stays inside its output folder, but the skill pre-approves Read and Write while it runs.
 - **Elapsed time keeps counting for an idle teammate**, from the start of its latest run.
 
 ## Tests
 
 ```sh
-node --test claude-plugin/tests/*.test.mjs   # 119 tests: shell reader, rules, settings, model, drawing, hooks
+node --test claude-plugin/tests/*.test.mjs   # 131 tests: shell reader, rules, other routes, settings, model, drawing, hooks
 sh claude-plugin/tests/run_kit_tests.sh      # 8 tests through Claude Code's own kit (real engine, three surfaces)
-python3 -m unittest discover -s claude-plugin/tests -p 'test_*.py'   # 41 tests: discovery renderer, skill text, two fake owners with golden files
+python3 -m unittest discover -s claude-plugin/tests -p 'test_*.py'   # 44 tests: discovery renderer, skill text, two fake owners with golden files
 claude plugin validate --strict claude-plugin/office
 claude plugin validate --strict .
 ```
