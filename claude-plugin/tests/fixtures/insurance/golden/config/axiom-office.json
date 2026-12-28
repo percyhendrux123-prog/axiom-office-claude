@@ -4,9 +4,9 @@
   "enforce_front_door": "true",
   "block_direct_turns": "true",
   "block_specialist_questions": "true",
-  "send_words": "send;post;publish;message;email;sms",
-  "send_tools": "PushNotification;SendUserFile;SendFeedback;Artifact;ShareOnboardingGuide;RemoteTrigger",
-  "bash_deny": "imsg;hermes send;curl:post;wget:post;sendmail;mail;osascript",
+  "send_words": "send;post;publish;message;email;sms;reply;dm;tweet",
+  "send_tools": "PushNotification;SendUserFile;SendFeedback;Artifact;ShareOnboardingGuide;RemoteTrigger;CronCreate;ScheduleWakeup",
+  "bash_deny": "imsg;hermes send;curl:post;wget:post;mail;sendmail;mutt;msmtp;osascript",
   "peer_messages": "orchestrator_only",
   "orchestrator_names": "team-lead;main;lead",
   "protected_paths": "~/agency/policyholders/**;~/agency/finance"

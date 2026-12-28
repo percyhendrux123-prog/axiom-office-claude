@@ -1,8 +1,8 @@
 {
   "name": "axiom-office",
   "displayName": "Axiom Office",
-  "version": "0.1.0",
-  "description": "A pane that shows the orchestrator and every subagent or teammate (state, task, time, context, and when you are wanted), plus one front door: you talk only to the orchestrator, and specialists cannot send outside or read protected data.",
+  "version": "0.1.1",
+  "description": "A pane that shows the orchestrator and every subagent or teammate (state, task, time, context, and when you are wanted), plus one front door: you talk only to the orchestrator, and specialists are refused send tools, send commands and protected paths.",
   "author": {
     "name": "Deploy Axiom"
   },
@@ -57,14 +57,14 @@
       "title": "Send-like words in MCP tool names",
       "description": "A specialist's MCP tool whose name has one of these words (send_message, publishPost, emailUser) is refused. Words match whole words and their plurals.",
       "multiple": true,
-      "default": ["send", "post", "publish", "message", "email", "sms"]
+      "default": ["send", "post", "publish", "message", "email", "sms", "reply", "dm", "tweet"]
     },
     "send_tools": {
       "type": "string",
       "title": "Built-in tools specialists may not use",
-      "description": "Names or * patterns. Default: tools that push, upload or publish outside the session.",
+      "description": "Names or * patterns. Default: tools that push, upload or publish outside the session, or schedule work for later.",
       "multiple": true,
-      "default": ["PushNotification", "SendUserFile", "SendFeedback", "Artifact", "ShareOnboardingGuide", "RemoteTrigger"]
+      "default": ["PushNotification", "SendUserFile", "SendFeedback", "Artifact", "ShareOnboardingGuide", "RemoteTrigger", "CronCreate", "ScheduleWakeup"]
     },
     "send_allow": {
       "type": "string",
@@ -78,7 +78,7 @@
       "title": "Shell commands specialists may not run",
       "description": "A program (imsg), a program and subcommand (hermes send), or program:post for curl:post and wget:post, which refuse only a line that sends data.",
       "multiple": true,
-      "default": ["imsg", "hermes send", "curl:post", "wget:post"]
+      "default": ["imsg", "hermes send", "curl:post", "wget:post", "mail", "sendmail", "mutt", "msmtp"]
     },
     "protected_paths": {
       "type": "string",

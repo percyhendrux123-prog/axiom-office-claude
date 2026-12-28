@@ -16,9 +16,9 @@ claude plugin install axiom-office@deploy-axiom-office --scope user \
   --config enforce_front_door=true \
   --config block_direct_turns=true \
   --config block_specialist_questions=true \
-  --config 'send_words=send;post;publish;message;email;sms;instagram' \
-  --config 'send_tools=PushNotification;SendUserFile;SendFeedback;Artifact;ShareOnboardingGuide;RemoteTrigger' \
-  --config 'bash_deny=imsg;hermes send;curl:post;wget:post;osascript;sendmail;mail' \
+  --config 'send_words=send;post;publish;message;email;sms;reply;dm;tweet;instagram' \
+  --config 'send_tools=PushNotification;SendUserFile;SendFeedback;Artifact;ShareOnboardingGuide;RemoteTrigger;CronCreate;ScheduleWakeup' \
+  --config 'bash_deny=imsg;hermes send;curl:post;wget:post;mail;sendmail;mutt;msmtp;osascript' \
   --config peer_messages=orchestrator_only \
   --config 'orchestrator_names=team-lead;main;lead' \
   --config 'protected_paths=~/gym/members/**;~/gym/payroll/**;~/gym/billing'

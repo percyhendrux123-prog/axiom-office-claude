@@ -10,8 +10,12 @@ const WRAPPERS = {
   command: [], exec: [], nohup: [], time: [], builtin: [], stdbuf: [],
   nice: ['-n'], ionice: ['-c', '-n', '-p'],
   timeout: ['-s', '-k'],
+  setsid: [], caffeinate: ['-t', '-w'],
   xargs: ['-n', '-I', '-L', '-P', '-d', '-E', '-s', '-a'],
 }
+// Words that sit in front of a command without being one: `then imsg ...`, `{ imsg ...; }`.
+const KEYWORDS = new Set(['if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', '{', '}', 'coproc'])
+const FIND_RUNS = new Set(['-exec', '-execdir', '-ok', '-okdir'])
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'])
 const MAX_DEPTH = 4
 
@@ -34,11 +38,14 @@ export function tokenize(line, depth = 0) {
     }
     if (quote === '"') {
       if (c === '"') quote = null
-      else if (c === '\\' && i + 1 < s.length) { buf += s[i + 1]; i += 1 } else buf += c
+      else if (c === '\\' && i + 1 < s.length) { if (s[i + 1] !== '\n') buf += s[i + 1]; i += 1 } else buf += c
       continue
     }
     if (c === "'" || c === '"') { quote = c; has = true; continue }
-    if (c === '\\' && i + 1 < s.length) { buf += s[i + 1]; has = true; i += 1; continue }
+    // A backslash at the end of a line joins it to the next.
+    if (c === '\\' && i + 1 < s.length) { if (s[i + 1] !== '\n') { buf += s[i + 1]; has = true } i += 1; continue }
+    // The & of 2>&1 and &>file redirects; it does not end the command.
+    if (c === '&' && (s[i - 1] === '>' || s[i - 1] === '<' || s[i + 1] === '>')) { buf += c; has = true; continue }
     if (c === '#' && !has) { while (i < s.length && s[i] !== '\n') i += 1; endCommand(); continue }
     if (c === ' ' || c === '\t') { endWord(); continue }
     if (c === '\n' || c === ';' || c === '&' || c === '|' || c === '(' || c === ')' || c === '`') { endCommand(); continue }
@@ -66,11 +73,12 @@ export function programs(line, depth = 0) {
   const out = []
   for (const raw of tokenize(line, depth)) {
     let words = [...raw]
-    for (let guard = 0; guard < 8 && words.length; guard += 1) {
+    while (words.length) {
       while (words.length && isAssign(words[0])) words.shift()
       if (!words.length) break
+      if (KEYWORDS.has(words[0])) { words.shift(); continue }
       const prog = base(words[0])
-      if (prog in WRAPPERS) {
+      if (Object.hasOwn(WRAPPERS, prog)) {
         const takesArg = WRAPPERS[prog]
         words.shift()
         if (prog === 'timeout') {
@@ -95,12 +103,35 @@ export function programs(line, depth = 0) {
       const i = args.findIndex((a) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a))
       if (i >= 0 && args[i + 1] !== undefined) for (const p of programs(args[i + 1], depth + 1)) out.push(p)
     }
+    if (prog === 'find' && depth < MAX_DEPTH) {
+      for (let i = 0; i < args.length; i += 1) {
+        if (!FIND_RUNS.has(args[i])) continue
+        let end = i + 1
+        while (end < args.length && args[end] !== ';' && args[end] !== '+') end += 1
+        const run = args.slice(i + 1, end)
+        if (run.length) out.push({ prog: base(run[0]), args: run.slice(1), words: run })
+        i = end
+      }
+    }
     if (prog === 'eval' && depth < MAX_DEPTH) for (const p of programs(args.join(' '), depth + 1)) out.push(p)
   }
   return out
 }
 
 const POST_METHODS = /^(post|put|patch|delete)$/i
+// curl's one-letter options that take a value: the rest of the word is that value, not more options.
+const CURL_VALUE = new Set('AbcCDeEhHKmoPQrtuUwxyYz')
+
+// Reads one `-sSd@file` style word: does it carry a body, an upload or a sending method?
+function curlShort(word, next) {
+  for (let j = 1; j < word.length; j += 1) {
+    const c = word[j]
+    if (c === 'd' || c === 'F' || c === 'T') return true
+    if (c === 'X') return POST_METHODS.test(word.slice(j + 1) || next || '')
+    if (CURL_VALUE.has(c)) return false
+  }
+  return false
+}
 
 /** Does this curl or wget line send data (POST, PUT, PATCH, DELETE, a body, a form, an upload)? */
 export function sendsData(prog, args) {
@@ -108,12 +139,10 @@ export function sendsData(prog, args) {
   for (let i = 0; i < a.length; i += 1) {
     const w = a[i]
     if (prog === 'curl') {
-      if (w === '-X' || w === '--request') { if (POST_METHODS.test(a[i + 1] ?? '')) return true; continue }
-      if (/^-X.+/.test(w) && POST_METHODS.test(w.slice(2))) return true
+      if (w === '--request') { if (POST_METHODS.test(a[i + 1] ?? '')) return true; continue }
       if (/^--request=/.test(w) && POST_METHODS.test(w.split('=')[1] ?? '')) return true
-      if (/^(-d|--data(-[a-z]+)?|--json|-F|--form(-string)?|-T|--upload-file)$/.test(w)) return true
       if (/^--(data|json|form|upload-file)/.test(w)) return true
-      if (/^-[a-zA-Z]+$/.test(w) && /[dFT]/.test(w.slice(1))) return true
+      if (/^-[^-]/.test(w) && curlShort(w, a[i + 1])) return true
     } else if (prog === 'wget') {
       if (/^--(post-data|post-file|body-data|body-file)(=|$)/.test(w)) return true
       if (w === '--method') { if (POST_METHODS.test(a[i + 1] ?? '')) return true; continue }

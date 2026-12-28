@@ -51,7 +51,8 @@ export function sendLikeReason(tool, settings) {
 
 // ---------- protected paths (the data tier) ----------
 
-const lower = (p) => p.toLowerCase()
+// One form for accented letters: macOS treats both spellings as the same file.
+const lower = (p) => p.normalize('NFC').toLowerCase()
 
 function normalize(path) {
   const abs = path.startsWith('/')
@@ -69,6 +70,9 @@ export function expandPath(raw, ctx) {
   if (!p) return null
   if (p.startsWith('file://')) p = p.slice(7)
   const home = ctx.home || ''
+  // Without a home folder, or for another user's (~name), the real path is unknown.
+  if (p.startsWith('~') && (!home || !/^~(\/|$)/.test(p))) return null
+  if (ctx.cwd) p = p.replace(/^\$\{?PWD\}?(?=\/|$)/, ctx.cwd)
   if (home) {
     if (p === '~') p = home
     else if (p.startsWith('~/')) p = home + p.slice(1)
@@ -131,6 +135,38 @@ export function containsTier(rules, abs) {
   return rules.some((r) => r.base !== p && (p === '/' || r.base.startsWith(p + '/')))
 }
 
+// Shell wildcards, matched in one pass. [..] is read as any letter and {..} as any text.
+function wildcard(pattern, name) {
+  const p = pattern.replace(/\[[^[\]]*\]/g, '?').replace(/\{[^{}]*\}/g, '*')
+  let i = 0
+  let j = 0
+  let star = -1
+  let mark = 0
+  while (j < name.length) {
+    if (p[i] === '*') { star = i; mark = j; i += 1 }
+    else if (p[i] === '?' || p[i] === name[j]) { i += 1; j += 1 }
+    else if (star >= 0) { i = star + 1; mark += 1; j = mark }
+    else return false
+  }
+  while (p[i] === '*') i += 1
+  return i === p.length
+}
+
+/** Could the shell expand this word into a plainly named protected folder or file? */
+export function globReaches(rules, abs) {
+  if (!/[*?[{]/.test(abs)) return false
+  const segs = lower(abs).split('/')
+  return rules.some((r) => {
+    if (r.hasGlob || r.base === '/') return false
+    const base = r.base.split('/')
+    return segs.length >= base.length && base.every((b, i) => segs[i] === b || wildcard(segs[i], b))
+  })
+}
+
+export const SHELL_TOOLS = ['Bash', 'PowerShell', 'Monitor']
+const SEARCHERS = new Set(['rg', 'ag', 'ack', 'fd'])
+const MAX_PATHS = 1000
+
 const RECURSIVE = new Set(['rg', 'ag', 'ack', 'find', 'tree', 'fd', 'cp', 'rsync', 'tar', 'zip', 'scp'])
 const RECURSIVE_WITH_FLAG = new Set(['grep', 'egrep', 'fgrep'])
 
@@ -154,17 +190,25 @@ export function pathsOf(tool, input, cwd) {
       add(i.path ?? cwd, true)
       add(i.pattern && /^[~/]/.test(String(i.pattern)) ? i.pattern : null, true)
       break
-    case 'Bash': case 'PowerShell': {
+    case 'Bash': case 'PowerShell': case 'Monitor': {
       const cmd = typeof i.command === 'string' ? i.command : ''
+      let dir = '' // where an earlier `cd` in the same line went
+      const relative = (w) => dir && !/^[/~$]/.test(w)
       for (const { prog, args } of programs(cmd)) {
         const rec = RECURSIVE.has(prog) || (RECURSIVE_WITH_FLAG.has(prog) && args.some((a) => /^-[a-zA-Z]*[rR]|^--recursive$/.test(a)))
         for (const a of args) {
           if (a.startsWith('-') && !a.includes('=')) continue
-          let w = a.replace(/^[<>]+/, '')
+          let w = a.replace(/^\d*[<>&]+/, '')
           const eq = w.indexOf('=')
           if (w.startsWith('-') && eq > 0) w = w.slice(eq + 1)
           if (w) add(w, rec)
+          if (w && relative(w)) add(dir + '/' + w, rec)
         }
+        // A search that names no folder searches the one it runs in.
+        const plain = args.filter((a) => !a.startsWith('-')).length
+        if (((SEARCHERS.has(prog) || (RECURSIVE_WITH_FLAG.has(prog) && rec)) && plain <= 1)
+          || (prog === 'find' && (!args.length || args[0].startsWith('-'))) || (prog === 'tree' && !plain)) add(dir || cwd, true)
+        if ((prog === 'cd' || prog === 'pushd') && args[0]) dir = relative(args[0]) ? dir + '/' + args[0] : args[0]
       }
       break
     }
@@ -182,7 +226,7 @@ export function pathsOf(tool, input, cwd) {
   return out
 }
 
-export const PATH_TOOLS = ['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Grep', 'Glob', 'Bash', 'PowerShell']
+export const PATH_TOOLS = ['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Grep', 'Glob', ...SHELL_TOOLS]
 
 /**
  * Names a protected path a call touches, or null.
@@ -191,21 +235,25 @@ export const PATH_TOOLS = ['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit',
 export async function protectedReason(tool, input, ctx, settings, realpath) {
   if (!settings.protectedPaths.length) return null
   if (!PATH_TOOLS.includes(tool) && !String(tool).startsWith('mcp__')) return null
-  const { rules } = compileProtected(settings.protectedPaths, ctx)
+  const { rules, bad } = compileProtected(settings.protectedPaths, ctx)
+  // An entry nobody can resolve must not quietly protect nothing.
+  if (bad.length) return 'a protected entry that could not be read'
   const entries = pathsOf(tool, input, ctx.cwd)
-  let looked = 0
+  const seen = new Set()
   for (const { raw, recursive } of entries) {
     const abs = expandPath(raw, ctx)
-    if (!abs) continue
+    if (!abs || seen.has(abs + recursive)) continue
+    seen.add(abs + recursive)
     const candidates = [abs]
-    // Follow a symlink into the tier, for the first dozen paths a call names.
-    if (realpath && looked < 12) {
-      looked += 1
+    // Follow a symlink into the tier. A call naming too many paths to follow is refused.
+    if (realpath) {
+      if (seen.size > MAX_PATHS) return 'too many paths to check'
       try { const real = await realpath(abs); if (real && real !== abs) candidates.push(real) } catch { /* not there */ }
     }
     for (const c of candidates) {
       if (inTier(rules, c)) return 'protected path'
       if (recursive && containsTier(rules, c)) return 'a folder that holds protected data'
+      if (SHELL_TOOLS.includes(tool) && globReaches(rules, c)) return 'a wildcard that reaches protected data'
     }
   }
   return null
@@ -243,7 +291,7 @@ export async function frontDoor({ tool, input, agentId, settings, ctx, realpath 
   }
   const send = sendLikeReason(name, settings)
   if (send) return { kind: 'send', reason: refusal.send(name) }
-  if (name === 'Bash' || name === 'PowerShell') {
+  if (SHELL_TOOLS.includes(name)) {
     const command = input && typeof input.command === 'string' ? input.command : ''
     if (bashSendReason(command, settings.bashDeny)) return { kind: 'send', reason: refusal.bash() }
   }

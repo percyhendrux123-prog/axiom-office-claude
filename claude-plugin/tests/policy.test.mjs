@@ -25,8 +25,8 @@ test('defaults enforce, and are the documented lists', () => {
   const s = S()
   assert.equal(s.enforce, true)
   assert.equal(s.blockDirectTurns, true)
-  assert.deepEqual(s.sendWords, ['send', 'post', 'publish', 'message', 'email', 'sms'])
-  assert.deepEqual(s.bashDeny, ['imsg', 'hermes send', 'curl:post', 'wget:post'])
+  assert.deepEqual(s.sendWords, ['send', 'post', 'publish', 'message', 'email', 'sms', 'reply', 'dm', 'tweet'])
+  assert.deepEqual(s.bashDeny, ['imsg', 'hermes send', 'curl:post', 'wget:post', 'mail', 'sendmail', 'mutt', 'msmtp'])
   assert.deepEqual(s.protectedPaths, [])
   assert.equal(s.peerMessages, 'orchestrator_only')
   assert.equal(s.autoOpenAt, 2)
@@ -56,8 +56,8 @@ test('non-object options give the defaults', () => {
 })
 
 test('an emptied list falls back to its default (a blank box cannot open the door)', () => {
-  assert.deepEqual(S({ send_words: [] }).sendWords, ['send', 'post', 'publish', 'message', 'email', 'sms'])
-  assert.deepEqual(S({ bash_deny: '' }).bashDeny, ['imsg', 'hermes send', 'curl:post', 'wget:post'])
+  assert.deepEqual(S({ send_words: [] }).sendWords, ['send', 'post', 'publish', 'message', 'email', 'sms', 'reply', 'dm', 'tweet'])
+  assert.deepEqual(S({ bash_deny: '' }).bashDeny, ['imsg', 'hermes send', 'curl:post', 'wget:post', 'mail', 'sendmail', 'mutt', 'msmtp'])
 })
 
 // ---------- send-like tools ----------
