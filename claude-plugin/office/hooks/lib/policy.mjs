@@ -2,7 +2,7 @@
 // can allow a call. Specialists are the subagents and in-process teammates (a tool call that
 // carries an agentId). The orchestrator is the main session, whose calls these rules never touch.
 import { NOTE } from './config.mjs'
-import { bashSendReason, programs } from './shell.mjs'
+import { bashSendReason, plainText, programs } from './shell.mjs'
 
 // ---------- send-like tools ----------
 
@@ -65,7 +65,8 @@ function normalize(path) {
   return (abs ? '/' : '') + out.join('/')
 }
 
-export function expandPath(raw, ctx) {
+/** `shell` false: a file tool takes `$` and a backtick as ordinary letters of the name. */
+export function expandPath(raw, ctx, shell = true) {
   let p = String(raw).trim()
   if (!p) return null
   if (p.startsWith('file://')) p = p.slice(7)
@@ -78,7 +79,7 @@ export function expandPath(raw, ctx) {
     else if (p.startsWith('~/')) p = home + p.slice(1)
     p = p.replace(/^\$\{?HOME\}?(?=\/|$)/, home)
   }
-  if (p.includes('$') || p.includes('`')) return null // a variable we cannot resolve
+  if (shell && (p.includes('$') || p.includes('`'))) return null // a variable we cannot resolve
   if (!p.startsWith('/')) {
     if (!ctx.cwd) return null
     p = ctx.cwd.replace(/\/+$/, '') + '/' + p
@@ -166,18 +167,25 @@ export function globReaches(rules, abs) {
 export const SHELL_TOOLS = ['Bash', 'PowerShell', 'Monitor']
 const SEARCHERS = new Set(['rg', 'ag', 'ack', 'fd'])
 const MAX_PATHS = 1000
+// Programs that read wildcards themselves, so quoting one from the shell does not make it a plain name.
+const OWN_WILDCARDS = new Set(['git', 'find', 'fd', 'rg', 'ag', 'ack', 'tar', 'zip', 'unzip', 'rsync', 'scp', 'ssh'])
 
 const RECURSIVE = new Set(['rg', 'ag', 'ack', 'find', 'tree', 'fd', 'cp', 'rsync', 'tar', 'zip', 'scp'])
 const RECURSIVE_WITH_FLAG = new Set(['grep', 'egrep', 'fgrep'])
 
 /**
- * Paths a call names, as { raw, recursive } entries. `recursive` means a folder named here is
+ * Paths a call names, as { raw, recursive, pattern } entries. `pattern` is the word with its quoted
+ * wildcards still marked (see shell.mjs). `recursive` means a folder named here is
  * searched or copied into, so a parent of the data tier counts.
  */
 export function pathsOf(tool, input, cwd) {
   const i = input && typeof input === 'object' ? input : {}
   const out = []
-  const add = (raw, recursive = false) => { if (typeof raw === 'string' && raw.trim()) out.push({ raw, recursive }) }
+  const add = (word, recursive = false, ownWildcards = false) => {
+    if (typeof word !== 'string' || !word.trim()) return
+    const raw = plainText(word)
+    out.push({ raw, recursive, pattern: ownWildcards ? raw : word })
+  }
   switch (tool) {
     case 'Read': case 'Edit': case 'Write': case 'MultiEdit':
       add(i.file_path); break
@@ -194,15 +202,17 @@ export function pathsOf(tool, input, cwd) {
       const cmd = typeof i.command === 'string' ? i.command : ''
       let dir = '' // where an earlier `cd` in the same line went
       const relative = (w) => dir && !/^[/~$]/.test(w)
-      for (const { prog, args } of programs(cmd)) {
+      // PowerShell expands wildcards inside quotes too, so there every one counts.
+      for (const { prog, args } of programs(cmd, 0, tool !== 'PowerShell')) {
+        const own = OWN_WILDCARDS.has(prog)
         const rec = RECURSIVE.has(prog) || (RECURSIVE_WITH_FLAG.has(prog) && args.some((a) => /^-[a-zA-Z]*[rR]|^--recursive$/.test(a)))
         for (const a of args) {
           if (a.startsWith('-') && !a.includes('=')) continue
           let w = a.replace(/^\d*[<>&]+/, '')
           const eq = w.indexOf('=')
           if (w.startsWith('-') && eq > 0) w = w.slice(eq + 1)
-          if (w) add(w, rec)
-          if (w && relative(w)) add(dir + '/' + w, rec)
+          if (w) add(w, rec, own)
+          if (w && relative(w)) add(dir + '/' + w, rec, own)
         }
         // A search that names no folder searches the one it runs in.
         const plain = args.filter((a) => !a.startsWith('-')).length
@@ -238,12 +248,24 @@ export async function protectedReason(tool, input, ctx, settings, realpath) {
   const { rules, bad } = compileProtected(settings.protectedPaths, ctx)
   // An entry nobody can resolve must not quietly protect nothing.
   if (bad.length) return 'a protected entry that could not be read'
+  const shell = SHELL_TOOLS.includes(tool)
+  const mcp = String(tool).startsWith('mcp__')
   const entries = pathsOf(tool, input, ctx.cwd)
+  // A search that names no folder runs in the working folder, which nobody could name.
+  if (!ctx.cwd && (tool === 'Grep' || tool === 'Glob') && !entries.length) return 'a folder that could not be read'
   const seen = new Set()
-  for (const { raw, recursive } of entries) {
-    const abs = expandPath(raw, ctx)
-    if (!abs || seen.has(abs + recursive)) continue
-    seen.add(abs + recursive)
+  for (const { raw, recursive, pattern } of entries) {
+    const abs = expandPath(raw, ctx, shell)
+    if (!abs) {
+      // Not knowing where a path leads is not the same as knowing it is harmless.
+      if (!ctx.cwd && !/^(?:[~/$]|[a-z][a-z0-9+.-]*:\/\/)/i.test(raw.trim())) return 'a relative path with no known folder'
+      if (!ctx.home && /^~(\/|$)/.test(raw.trim())) return 'a home path with no known home'
+      if (!shell && !mcp) return 'a path that could not be read'
+      continue
+    }
+    const key = abs + '\0' + recursive + '\0' + pattern
+    if (seen.has(key)) continue
+    seen.add(key)
     const candidates = [abs]
     // Follow a symlink into the tier. A call naming too many paths to follow is refused.
     if (realpath) {
@@ -253,7 +275,7 @@ export async function protectedReason(tool, input, ctx, settings, realpath) {
     for (const c of candidates) {
       if (inTier(rules, c)) return 'protected path'
       if (recursive && containsTier(rules, c)) return 'a folder that holds protected data'
-      if (SHELL_TOOLS.includes(tool) && globReaches(rules, c)) return 'a wildcard that reaches protected data'
+      if (shell && c === abs && globReaches(rules, expandPath(pattern, ctx) ?? c)) return 'a wildcard that reaches protected data'
     }
   }
   return null

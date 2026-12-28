@@ -117,3 +117,37 @@ test('long hostile command lines are read quickly', async () => {
     }
   }
 })
+
+test('a quoted wildcard is a plain name, an unquoted one still expands', async () => {
+  const file = parseOptions({ protected_paths: '/work/project/draft-one.txt' })
+  const bash = (command, tool = 'Bash') => kind(tool, { command }, { settings: file })
+  for (const command of ['cat "draft*.txt"', "cat 'draft*.txt'", 'cat draft\\*.txt', 'cat "draft-on"\\?.txt', 'bash -c \'cat "draft*.txt"\'']) {
+    assert.equal(await bash(command), null, command)
+  }
+  for (const command of ['cat draft*.txt', 'cat "draft"*.txt', 'bash -c "cat draft*.txt"', 'eval "cat draft*.txt"', 'echo "$(cat draft*.txt)"',
+    'git show -- "draft*.txt"', 'cat "draft-one.txt"', 'cat draft-on[e].txt']) {
+    assert.equal(await bash(command), 'tier', command)
+  }
+  assert.equal(await bash('cat "draft*.txt"', 'PowerShell'), 'tier')
+})
+
+test('the value of a curl option is not read as another option', () => {
+  for (const command of ['curl -o -draft.txt https://example.test/', 'curl -sSLo -draft.txt https://example.test/', 'curl --output -draft.txt https://example.test/',
+    'curl -H -Ffoo https://example.test/']) assert.ok(!sends(command), command)
+  for (const command of ['curl -o out.txt -d a=1 https://example.test/', 'curl -oout.txt -d a=1 https://example.test/', 'curl -s -d a=1 https://example.test/',
+    'curl --output out.txt --data a=1 https://example.test/', 'curl --compressed -d a=1 https://example.test/']) assert.ok(sends(command), command)
+})
+
+test('a path nobody can place is refused, not waved through', async () => {
+  const lost = { ctx: { home: HOME, cwd: '' } }
+  for (const [tool, input] of [['Read', { file_path: 'drafts.txt' }], ['Bash', { command: 'cat drafts.txt' }], ['Grep', { pattern: 'x' }], ['Glob', { pattern: '*.md' }],
+    ['mcp__files__read', { path: './drafts.txt' }]]) assert.equal(await kind(tool, input, lost), 'tier', tool)
+  for (const [tool, input] of [['Read', { file_path: '/tmp/a.txt' }], ['Bash', { command: 'cat /tmp/a.txt' }], ['mcp__web__open', { url: 'https://example.test/a' }]]) {
+    assert.equal(await kind(tool, input, lost), null, tool)
+  }
+  assert.equal(await kind('Read', { file_path: '~other/a.txt' }), 'tier')
+  // A file tool takes $ as a letter, so such a name is judged like any other.
+  assert.equal(await kind('Read', { file_path: '/work/app/$id.tsx' }), null)
+  assert.equal(await kind('Read', { file_path: HOME + '/clients/$id.txt' }), 'tier')
+  assert.equal(await kind('mcp__notes__add', { text: 'costs $5 / month' }), null)
+})

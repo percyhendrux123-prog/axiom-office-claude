@@ -583,3 +583,21 @@ test('the only decisions the module can return are deny and the pass-through', a
   assert.ok(!/decision:\s*'allow'/.test(src))
   assert.ok(!/decision:\s*'ask'\s*[,}]/.test(src.replace(/decided\.decision === 'ask'/g, '')))
 })
+
+test('a relative path is refused when the specialist\'s folder cannot be read', async () => {
+  const read = async (over, sessionCwd, file = 'drafts.txt') => {
+    const h = harness({ protected_paths: '/sandbox/drafts.txt' }, over)
+    if (sessionCwd) h.$.session.cwd = sessionCwd
+    const out = await h.fire('tool.call', { tool: 'Read', agentId: 'a1', tool_use_id: 't1', file_path: file }, async () => ({ ran: true }))
+    return out.ran === true ? 'ran' : 'refused'
+  }
+  const broken = async () => { throw new Error('boom') }
+  const lone = agent({ cwd: undefined })
+  assert.equal(await read({ agents: [agent({ cwd: '/sandbox' })] }), 'refused') // healthy, protected
+  assert.equal(await read({ agents: [agent({ cwd: '/work' })] }), 'ran') // healthy, elsewhere
+  assert.equal(await read({ agents: [lone] }), 'ran') // no folder of its own: the session's, /work
+  assert.equal(await read({ agents: [lone] }, broken), 'refused') // and that one failed
+  assert.equal(await read({ agents: [lone] }, async () => ''), 'refused') // or was empty
+  assert.equal(await read({ listThrows: true }), 'refused') // nobody can say where this agent works
+  assert.equal(await read({ listThrows: true }, broken, '/work/plan.txt'), 'ran') // a full path needs no folder
+})
