@@ -596,6 +596,8 @@ test('a relative path is refused when the specialist\'s folder cannot be read', 
   assert.equal(await read({ agents: [agent({ cwd: '/sandbox' })] }), 'refused') // healthy, protected
   assert.equal(await read({ agents: [agent({ cwd: '/work' })] }), 'ran') // healthy, elsewhere
   assert.equal(await read({ agents: [lone] }), 'ran') // no folder of its own: the session's, /work
+  assert.equal(await read({ agents: [agent({ id: 'other', cwd: '/work' })] }), 'refused') // not listed: nobody knows where it works
+  assert.equal(await read({ agents: [] }, undefined, '/work/plan.txt'), 'ran')
   assert.equal(await read({ agents: [lone] }, broken), 'refused') // and that one failed
   assert.equal(await read({ agents: [lone] }, async () => ''), 'refused') // or was empty
   assert.equal(await read({ listThrows: true }), 'refused') // nobody can say where this agent works

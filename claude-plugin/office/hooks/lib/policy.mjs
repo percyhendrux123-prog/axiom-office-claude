@@ -2,7 +2,7 @@
 // can allow a call. Specialists are the subagents and in-process teammates (a tool call that
 // carries an agentId). The orchestrator is the main session, whose calls these rules never touch.
 import { NOTE } from './config.mjs'
-import { bashSendReason, plainText, programs } from './shell.mjs'
+import { bashSendReason, hasMarks, plainText, programs } from './shell.mjs'
 
 // ---------- send-like tools ----------
 
@@ -181,10 +181,8 @@ const RECURSIVE_WITH_FLAG = new Set(['grep', 'egrep', 'fgrep'])
 export function pathsOf(tool, input, cwd) {
   const i = input && typeof input === 'object' ? input : {}
   const out = []
-  const add = (word, recursive = false, ownWildcards = false) => {
-    if (typeof word !== 'string' || !word.trim()) return
-    const raw = plainText(word)
-    out.push({ raw, recursive, pattern: ownWildcards ? raw : word })
+  const add = (raw, recursive = false, pattern = raw) => {
+    if (typeof raw === 'string' && raw.trim()) out.push({ raw, recursive, pattern })
   }
   switch (tool) {
     case 'Read': case 'Edit': case 'Write': case 'MultiEdit':
@@ -202,22 +200,25 @@ export function pathsOf(tool, input, cwd) {
       const cmd = typeof i.command === 'string' ? i.command : ''
       let dir = '' // where an earlier `cd` in the same line went
       const relative = (w) => dir && !/^[/~$]/.test(w)
-      // PowerShell expands wildcards inside quotes too, so there every one counts.
-      for (const { prog, args } of programs(cmd, 0, tool !== 'PowerShell')) {
-        const own = OWN_WILDCARDS.has(prog)
+      // PowerShell expands wildcards inside quotes too, so there every one counts. So they do in a line
+      // that already holds one of the characters used as a mark.
+      const mark = tool !== 'PowerShell' && !hasMarks(cmd)
+      for (const { prog, args } of programs(cmd, 0, mark)) {
+        const own = !mark || OWN_WILDCARDS.has(prog)
+        const word = (w, rec) => { const raw = mark ? plainText(w) : w; add(raw, rec, own ? raw : w) }
         const rec = RECURSIVE.has(prog) || (RECURSIVE_WITH_FLAG.has(prog) && args.some((a) => /^-[a-zA-Z]*[rR]|^--recursive$/.test(a)))
         for (const a of args) {
           if (a.startsWith('-') && !a.includes('=')) continue
           let w = a.replace(/^\d*[<>&]+/, '')
           const eq = w.indexOf('=')
           if (w.startsWith('-') && eq > 0) w = w.slice(eq + 1)
-          if (w) add(w, rec, own)
-          if (w && relative(w)) add(dir + '/' + w, rec, own)
+          if (w) word(w, rec)
+          if (w && relative(w)) word(dir + '/' + w, rec)
         }
         // A search that names no folder searches the one it runs in.
         const plain = args.filter((a) => !a.startsWith('-')).length
         if (((SEARCHERS.has(prog) || (RECURSIVE_WITH_FLAG.has(prog) && rec)) && plain <= 1)
-          || (prog === 'find' && (!args.length || args[0].startsWith('-'))) || (prog === 'tree' && !plain)) add(dir || cwd, true)
+          || (prog === 'find' && (!args.length || args[0].startsWith('-'))) || (prog === 'tree' && !plain)) word(dir || cwd, true)
         if ((prog === 'cd' || prog === 'pushd') && args[0]) dir = relative(args[0]) ? dir + '/' + args[0] : args[0]
       }
       break

@@ -24,6 +24,7 @@ const MAX_DEPTH = 4
 const WILD = '*?[]{}'
 const MARK = 0xe100
 const marked = (c) => (WILD.includes(c) ? String.fromCharCode(MARK + WILD.indexOf(c)) : c)
+export const hasMarks = (line) => /[\ue100-\ue105]/.test(line)
 export const plainText = (word) => String(word).replace(/[\ue100-\ue105]/g, (c) => WILD[c.charCodeAt(0) - MARK])
 
 /** Split one line into commands (arrays of words). */
@@ -109,7 +110,7 @@ export function programs(line, depth = 0, mark = false) {
     out.push({ prog, args, words })
     if (SHELLS.has(prog) && depth < MAX_DEPTH) {
       const i = args.findIndex((a) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a))
-      if (i >= 0 && args[i + 1] !== undefined) for (const p of programs(plainText(args[i + 1]), depth + 1, mark)) out.push(p)
+      if (i >= 0 && args[i + 1] !== undefined) for (const p of programs(mark ? plainText(args[i + 1]) : args[i + 1], depth + 1, mark)) out.push(p)
     }
     if (prog === 'find' && depth < MAX_DEPTH) {
       for (let i = 0; i < args.length; i += 1) {
@@ -121,7 +122,7 @@ export function programs(line, depth = 0, mark = false) {
         i = end
       }
     }
-    if (prog === 'eval' && depth < MAX_DEPTH) for (const p of programs(plainText(args.join(' ')), depth + 1, mark)) out.push(p)
+    if (prog === 'eval' && depth < MAX_DEPTH) for (const p of programs(mark ? plainText(args.join(' ')) : args.join(' '), depth + 1, mark)) out.push(p)
   }
   return out
 }
@@ -129,10 +130,25 @@ export function programs(line, depth = 0, mark = false) {
 const POST_METHODS = /^(post|put|patch|delete)$/i
 // curl's one-letter options that take a value: the rest of the word is that value, not more options.
 const CURL_VALUE = new Set('AbcCDeEhHKmoPQrtuUwxyYz')
-// The common long ones. A name missing here only means its value is read as one more option.
-const CURL_LONG_VALUE = new Set(['--output', '--output-dir', '--header', '--user', '--user-agent', '--url', '--cookie',
-  '--cookie-jar', '--referer', '--range', '--max-time', '--connect-timeout', '--retry', '--proxy', '--write-out',
-  '--dump-header', '--cacert', '--cert', '--key', '--resolve', '--interface', '--limit-rate'])
+// Every long one that does (curl 8.14, `curl --help all`), except those that send. A newer option missing
+// here only means its value is read as one more option.
+const CURL_LONG_VALUE = new Set((
+  'abstract-unix-socket alt-svc aws-sigv4 cacert capath cert cert-type ciphers config connect-timeout connect-to ' +
+  'continue-at cookie cookie-jar create-file-mode crlfile curves delegation dns-interface dns-ipv4-addr ' +
+  'dns-ipv6-addr dns-servers doh-url dump-header ech egd-file engine etag-compare etag-save expect100-timeout ' +
+  'ftp-account ftp-alternative-to-user ftp-method ftp-port ftp-ssl-ccc-mode happy-eyeballs-timeout-ms ' +
+  'haproxy-clientip header hostpubmd5 hostpubsha256 hsts interface ip-tos ipfs-gateway keepalive-cnt keepalive-time ' +
+  'key key-type krb libcurl limit-rate local-port login-options mail-auth mail-from mail-rcpt max-filesize ' +
+  'max-redirs max-time netrc-file noproxy oauth2-bearer output output-dir parallel-max pass pinnedpubkey preproxy ' +
+  'proto proto-default proto-redir proxy proxy-cacert proxy-capath proxy-cert proxy-cert-type proxy-ciphers ' +
+  'proxy-crlfile proxy-header proxy-key proxy-key-type proxy-pass proxy-pinnedpubkey proxy-service-name ' +
+  'proxy-tls13-ciphers proxy-tlsauthtype proxy-tlspassword proxy-tlsuser proxy-user proxy1.0 pubkey quote ' +
+  'random-file range rate referer request request-target resolve retry retry-delay retry-max-time sasl-authzid ' +
+  'service-name sigalgs socks4 socks4a socks5 socks5-gssapi-service socks5-hostname speed-limit speed-time ' +
+  'ssl-sessions stderr telnet-option tftp-blksize time-cond tls-max tls13-ciphers tlsauthtype tlspassword tlsuser ' +
+  'trace trace-ascii trace-config unix-socket upload-flags url url-query user user-agent variable vlan-priority ' +
+  'write-out'
+).split(' ').map((name) => '--' + name))
 
 // Reads one `-sSd@file` style word: does it carry a body, an upload or a sending method?
 function curlShort(word, next) {
@@ -158,7 +174,7 @@ export function sendsData(prog, args) {
   for (let i = 0; i < a.length; i += 1) {
     const w = a[i]
     if (prog === 'curl') {
-      if (w === '--request') { if (POST_METHODS.test(a[i + 1] ?? '')) return true; continue }
+      if (w === '--request') { if (POST_METHODS.test(a[i + 1] ?? '')) return true; i += 1; continue }
       if (/^--request=/.test(w) && POST_METHODS.test(w.split('=')[1] ?? '')) return true
       if (/^--(data|json|form|upload-file)/.test(w)) return true
       if (/^-[^-]/.test(w) && curlShort(w, a[i + 1])) return true

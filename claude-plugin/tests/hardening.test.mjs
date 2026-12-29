@@ -129,13 +129,19 @@ test('a quoted wildcard is a plain name, an unquoted one still expands', async (
     assert.equal(await bash(command), 'tier', command)
   }
   assert.equal(await bash('cat "draft*.txt"', 'PowerShell'), 'tier')
+  // The characters used to mark a quoted wildcard are ordinary letters in a real name.
+  const odd = parseOptions({ protected_paths: '/work/project/a\ue100b.txt' })
+  for (const [tool, input] of [['Read', { file_path: '/work/project/a\ue100b.txt' }], ['Bash', { command: 'cat a\ue100b.txt' }], ['Bash', { command: "bash -c 'cat a\ue100b.txt'" }],
+    ['mcp__files__read', { path: './a\ue100b.txt' }]]) assert.equal(await kind(tool, input, { settings: odd }), 'tier', tool)
+  assert.equal(await kind('Read', { file_path: '/work/project/a*b.txt' }, { settings: odd }), null)
 })
 
 test('the value of a curl option is not read as another option', () => {
   for (const command of ['curl -o -draft.txt https://example.test/', 'curl -sSLo -draft.txt https://example.test/', 'curl --output -draft.txt https://example.test/',
-    'curl -H -Ffoo https://example.test/']) assert.ok(!sends(command), command)
+    'curl -H -Ffoo https://example.test/',
+    'curl --stderr -debug.log https://example.test/', 'curl --unix-socket -data.sock https://example.test/', 'curl --trace-ascii -d https://example.test/']) assert.ok(!sends(command), command)
   for (const command of ['curl -o out.txt -d a=1 https://example.test/', 'curl -oout.txt -d a=1 https://example.test/', 'curl -s -d a=1 https://example.test/',
-    'curl --output out.txt --data a=1 https://example.test/', 'curl --compressed -d a=1 https://example.test/']) assert.ok(sends(command), command)
+    'curl --output out.txt --data a=1 https://example.test/', 'curl --stderr log -d a=1 https://example.test/', 'curl --stderr log --form a=1 https://example.test/', 'curl --compressed -d a=1 https://example.test/']) assert.ok(sends(command), command)
 })
 
 test('a path nobody can place is refused, not waved through', async () => {

@@ -44,14 +44,15 @@ async function pathContext($, agentId, needed) {
   let home = ''
   let cwd = ''
   try { home = (await $.env.get('HOME')) || '' } catch { home = '' }
-  // No answer about this agent is not the same as an agent with no folder of its own: only the second
-  // may use the session's folder. An empty cwd makes the front door refuse relative paths.
-  let listed = true
+  // Only an agent that is listed without a folder of its own may use the session's folder. One that is
+  // not listed, or a list that fails, says nothing; an empty cwd makes the front door refuse relative paths.
+  let known = false
   try {
-    const agents = await $.agent.list()
-    cwd = (agents.find((a) => a.id === agentId) || {}).cwd || ''
-  } catch { listed = false }
-  if (!cwd && listed) { try { cwd = (await $.session.cwd()) || '' } catch { cwd = '' } }
+    const mine = (await $.agent.list()).find((a) => a.id === agentId)
+    known = Boolean(mine)
+    cwd = (mine && mine.cwd) || ''
+  } catch { known = false }
+  if (!cwd && known) { try { cwd = (await $.session.cwd()) || '' } catch { cwd = '' } }
   return { home, cwd }
 }
 
