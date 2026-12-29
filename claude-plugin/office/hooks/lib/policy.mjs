@@ -184,16 +184,19 @@ export function pathsOf(tool, input, cwd) {
   const add = (raw, recursive = false, pattern = raw) => {
     if (typeof raw === 'string' && raw.trim()) out.push({ raw, recursive, pattern })
   }
+  // A search that names no folder runs in the working folder. When nobody knows which one that is, the
+  // entry stays, empty, so that the call is refused and not taken for one that touches nothing.
+  const here = () => (cwd ? add(cwd, true) : out.push({ raw: '', recursive: true, pattern: '' }))
   switch (tool) {
     case 'Read': case 'Edit': case 'Write': case 'MultiEdit':
       add(i.file_path); break
     case 'NotebookEdit': add(i.notebook_path ?? i.file_path); break
     case 'Grep':
-      add(i.path ?? cwd, true)
+      if (i.path) add(i.path, true); else here()
       add(i.glob && String(i.glob).startsWith('/') ? i.glob : null)
       break
     case 'Glob':
-      add(i.path ?? cwd, true)
+      if (i.path) add(i.path, true); else here()
       add(i.pattern && /^[~/]/.test(String(i.pattern)) ? i.pattern : null, true)
       break
     case 'Bash': case 'PowerShell': case 'Monitor': {
@@ -218,7 +221,7 @@ export function pathsOf(tool, input, cwd) {
         // A search that names no folder searches the one it runs in.
         const plain = args.filter((a) => !a.startsWith('-')).length
         if (((SEARCHERS.has(prog) || (RECURSIVE_WITH_FLAG.has(prog) && rec)) && plain <= 1)
-          || (prog === 'find' && (!args.length || args[0].startsWith('-'))) || (prog === 'tree' && !plain)) word(dir || cwd, true)
+          || (prog === 'find' && (!args.length || args[0].startsWith('-'))) || (prog === 'tree' && !plain)) { if (dir) word(dir, true); else here() }
         if ((prog === 'cd' || prog === 'pushd') && args[0]) dir = relative(args[0]) ? dir + '/' + args[0] : args[0]
       }
       break
@@ -252,8 +255,6 @@ export async function protectedReason(tool, input, ctx, settings, realpath) {
   const shell = SHELL_TOOLS.includes(tool)
   const mcp = String(tool).startsWith('mcp__')
   const entries = pathsOf(tool, input, ctx.cwd)
-  // A search that names no folder runs in the working folder, which nobody could name.
-  if (!ctx.cwd && (tool === 'Grep' || tool === 'Glob') && !entries.length) return 'a folder that could not be read'
   const seen = new Set()
   for (const { raw, recursive, pattern } of entries) {
     const abs = expandPath(raw, ctx, shell)

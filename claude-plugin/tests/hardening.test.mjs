@@ -147,7 +147,14 @@ test('the value of a curl option is not read as another option', () => {
 test('a path nobody can place is refused, not waved through', async () => {
   const lost = { ctx: { home: HOME, cwd: '' } }
   for (const [tool, input] of [['Read', { file_path: 'drafts.txt' }], ['Bash', { command: 'cat drafts.txt' }], ['Grep', { pattern: 'x' }], ['Glob', { pattern: '*.md' }],
-    ['mcp__files__read', { path: './drafts.txt' }]]) assert.equal(await kind(tool, input, lost), 'tier', tool)
+    ['mcp__files__read', { path: './drafts.txt' }],
+    ['Bash', { command: 'tree' }], ['Bash', { command: 'rg word' }], ['Bash', { command: 'find -name x' }], ['Glob', { pattern: '~/x/*.md' }]]) {
+    assert.equal(await kind(tool, input, lost), 'tier', JSON.stringify(input))
+  }
+  for (const command of ['date', 'cd /tmp && tree', 'tree /tmp']) assert.equal(await kind('Bash', { command }, lost), null, command)
+  // A working folder is a path, whatever letters are in it.
+  const odd = { ctx: { home: HOME, cwd: '/work/a\ue100b' }, settings: parseOptions({ protected_paths: '/work/a\ue100b/in' }) }
+  for (const command of ['tree', 'tree .']) assert.equal(await kind('Bash', { command }, odd), 'tier', command)
   for (const [tool, input] of [['Read', { file_path: '/tmp/a.txt' }], ['Bash', { command: 'cat /tmp/a.txt' }], ['mcp__web__open', { url: 'https://example.test/a' }]]) {
     assert.equal(await kind(tool, input, lost), null, tool)
   }
