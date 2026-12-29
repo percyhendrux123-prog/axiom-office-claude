@@ -101,10 +101,10 @@ ROLES = {
 
 ALLOWED_TOOLS = ["Read", "Grep", "Glob", "Edit", "Write", "NotebookEdit", "Bash", "WebSearch", "WebFetch"]
 
-DEFAULT_SEND_WORDS = ["send", "post", "publish", "message", "email", "sms"]
+DEFAULT_SEND_WORDS = ["send", "post", "publish", "message", "email", "sms", "reply", "dm", "tweet"]
 DEFAULT_SEND_TOOLS = ["PushNotification", "SendUserFile", "SendFeedback", "Artifact",
-                      "ShareOnboardingGuide", "RemoteTrigger"]
-DEFAULT_BASH_DENY = ["imsg", "hermes send", "curl:post", "wget:post"]
+                      "ShareOnboardingGuide", "RemoteTrigger", "CronCreate", "ScheduleWakeup"]
+DEFAULT_BASH_DENY = ["imsg", "hermes send", "curl:post", "wget:post", "mail", "sendmail", "mutt", "msmtp"]
 DEFAULT_ORCHESTRATOR_NAMES = ["team-lead", "main", "lead"]
 
 CHANNEL_WORDS = {
@@ -294,12 +294,16 @@ def validate(raw: dict) -> dict:
               "contact.send_tools: invalid channel.")
         clean_tools.append(dict(entry))
     patterns = _str_list(c.get("extra_send_tool_patterns", []), "contact.extra_send_tool_patterns", limit=32)
+    allow = _str_list(c.get("send_allow", []), "contact.send_allow", limit=32)
+    # The settings file joins this list with ';', and a bare '*' would open every send.
+    _need(not any(";" in v or not v.strip("*?") for v in allow),
+          "contact.send_allow: name each tool; a ';' or a bare '*' is not allowed.")
     a["contact"] = {
         "may_contact": _str_list(c.get("may_contact", []), "contact.may_contact"),
         "never_contact": _str_list(c.get("never_contact", []), "contact.never_contact"),
         "channels": channels, "min_gap_hours": gap, "send_tools": clean_tools,
         "extra_send_tool_patterns": patterns,
-        "send_allow": _str_list(c.get("send_allow", []), "contact.send_allow", limit=32),
+        "send_allow": allow,
     }
 
     h = raw.get("hours")

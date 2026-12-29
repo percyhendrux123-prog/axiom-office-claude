@@ -1,9 +1,9 @@
 // Axiom Office settings. Every value has a safe default. A bad value is reported and replaced by
 // the default (which enforces), never by something looser: invalid config cannot open the front door.
 
-export const SEND_WORDS = ['send', 'post', 'publish', 'message', 'email', 'sms']
-export const SEND_TOOLS = ['PushNotification', 'SendUserFile', 'SendFeedback', 'Artifact', 'ShareOnboardingGuide', 'RemoteTrigger']
-export const BASH_DENY = ['imsg', 'hermes send', 'curl:post', 'wget:post']
+export const SEND_WORDS = ['send', 'post', 'publish', 'message', 'email', 'sms', 'reply', 'dm', 'tweet']
+export const SEND_TOOLS = ['PushNotification', 'SendUserFile', 'SendFeedback', 'Artifact', 'ShareOnboardingGuide', 'RemoteTrigger', 'CronCreate', 'ScheduleWakeup']
+export const BASH_DENY = ['imsg', 'hermes send', 'curl:post', 'wget:post', 'mail', 'sendmail', 'mutt', 'msmtp']
 export const ORCHESTRATOR_NAMES = ['team-lead', 'main', 'lead']
 
 export const NOTE = 'Axiom Office: talk to the orchestrator; it routes the work.'

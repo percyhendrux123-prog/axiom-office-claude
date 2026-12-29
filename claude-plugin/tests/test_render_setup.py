@@ -224,6 +224,27 @@ class OfficeConfigTests(Rendered):
         self.assertEqual(ins["protected_paths"], "~/agency/policyholders/**;~/agency/finance")
         self.assertEqual(gym["protected_paths"], "~/gym/members/**;~/gym/payroll/**;~/gym/billing")
 
+    def test_send_allow_cannot_open_every_send(self):
+        for bad in ("*", "**", "mcp__crm__note;*"):
+            a = load("gym")
+            a["contact"]["send_allow"] = [bad]
+            with self.assertRaises(rs.AnswersError, msg=bad):
+                rs.validate(a)
+
+    def test_a_setup_that_fails_its_rule_trace_is_reported(self):
+        real = rs.check_trace
+        rs.check_trace = lambda out: ["R01: missing"]
+        try:
+            with self.assertRaises(rs.AnswersError):
+                rs.render(load("gym"), os.path.join(self.tmp, "trace"), home=HOME)
+        finally:
+            rs.check_trace = real
+
+    def test_send_allow_keeps_a_named_tool(self):
+        a = load("gym")
+        a["contact"]["send_allow"] = ["mcp__crm__post_note"]
+        self.assertEqual(rs.validate(a)["contact"]["send_allow"], ["mcp__crm__post_note"])
+
     def test_no_protected_paths_when_none_named(self):
         a = load("gym")
         a["sensitive"] = []

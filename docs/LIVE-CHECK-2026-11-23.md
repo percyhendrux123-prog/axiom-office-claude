@@ -152,4 +152,4 @@ In both, the agent answered with the note and ran nothing (no `whoami`). The int
 
 ## What this does not show
 
-Split-pane (tmux or iTerm2) teammates, the Desktop app, VS Code, Remote Control and auto permission mode were not run. See the README, Known gaps.
+Split-pane (tmux or iTerm2) teammates, the Desktop app, VS Code, Remote Control and auto permission mode were not run. See the README, Known limits.
